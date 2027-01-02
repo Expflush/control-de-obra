@@ -77,6 +77,7 @@ const demo={'info/meta':{name:'Casa de ejemplo'},
 'obra/log/items/a':{at:1,date:'2026-12-28',weather:'Soleado',crew:6,pct:35,text:'Levantado de muros del primer nivel. Falta armar columnas del eje B.'},
 'obra/obs/items/a':{at:1,x:40,y:45,text:'Revisar nivel del vano de ventana',who:'Maestro de obra'},
 'admin/mat/items/a':{at:1,name:'Cemento',unit:'sacos',qty:200,price:90,spent:7200},
+'admin/mat/items/b':{at:2,name:'Trabajo eléctrico',subs:[{id:'s1',type:'Mano de obra',name:'Electricista independiente',qty:1,unit:'global',price:3500,spent:1500},{id:'s2',type:'Material',name:'Luces LED',qty:20,unit:'unidades',price:45,spent:0}]},
 'admin/chg/items/a':{at:1,date:'2026-12-27',text:'Agregar ventana en cocina',cost:1500,days:2,state:'Pendiente'},
 'admin/ppl/items/a':{at:1,name:'Trabajador de ejemplo',role:'Albañil',rate:150,days:12,bonus:100,adv:0}};
 const all=()=>get(KEY,cur==='demo'?demo:{'info/meta':{name:projects.find(p=>p.id===cur).name}});
@@ -108,12 +109,17 @@ let db,assets,admin=false,write=false,tab='Resumen',pin=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const Q=n=>'Q '+(+n||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const subs=x=>x.subs||(+x.qty||+x.spent?[{id:'base',type:'Material',name:x.name,unit:x.unit,qty:x.qty,price:x.price,spent:x.spent}]:[]);
+const bud=x=>subs(x).reduce((t,y)=>t+(+y.qty||0)*(+y.price||0),0),gas=x=>subs(x).reduce((t,y)=>t+(+y.spent||0),0);
+const open=new Set();
+const subForm=x=>`<form data-sub="${esc(x.id)}"><label>Tipo<select name="type"><option>Mano de obra</option><option>Material</option><option>Equipo</option><option>Otro</option></select></label><label>Descripción<input name="name" required></label><label>Cantidad<input name="qty" type="number" min="0" step="any" required></label><label>Unidad<input name="unit" placeholder="unidad, día, global"></label><label>Precio unitario (Q)<input name="price" type="number" min="0" step="any" required></label><label>Gastado real (Q)<input name="spent" type="number" min="0" step="any"></label><button class="p">Agregar subrenglón</button></form>`;
+const rubro=x=>`<button data-open="${esc(x.id)}" aria-expanded="${open.has(x.id)}" style="width:100%;text-align:left;margin:0 0 6px"><b>${open.has(x.id)?'▾':'▸'} ${esc(x.name)}</b><small>${subs(x).length} subrenglones. Presupuesto ${Q(bud(x))}</small><small class="${gas(x)>bud(x)?'bad':''}">Gastado ${Q(gas(x))}</small></button>`+(open.has(x.id)?subs(x).map(y=>`<div class="it" style="border-left-color:var(--yel)"><b>${esc(y.name)}</b><small>${esc(y.type)}: ${esc(y.qty)} ${esc(y.unit)} × ${Q(y.price)} = ${Q(y.qty*y.price)}</small><label>Gastado real (Q)<input type="number" min="0" step="any" data-ss="${esc(x.id)}:${esc(y.id)}" value="${esc(y.spent)}"></label><button data-ds="${esc(x.id)}:${esc(y.id)}">Eliminar subrenglón</button></div>`).join('')+subForm(x):'');
 const pay=w=>(+w.rate||0)*(+w.days||0)+(+w.bonus||0)-(+w.adv||0);
 const today=()=>new Date().toLocaleDateString('en-CA');
 const say=t=>$('#msg').textContent=t;
 const F={
 log:[['date','Fecha','date'],['weather','Clima','Soleado|Nublado|Lluvia'],['crew','Personas en obra','number'],['pct','Avance total %','number'],['text','Trabajo realizado y pendientes','text'],['photo','Foto','file']],
-mat:[['name','Material o rubro','text'],['unit','Unidad','text'],['qty','Cantidad','number'],['price','Precio unitario (Q)','number'],['spent','Gastado real (Q)','number']],
+mat:[['name','Nombre del renglón (ej. Trabajo eléctrico)','text']],
 chg:[['text','Cambio solicitado','text'],['cost','Costo adicional (Q)','number'],['days','Días extra','number']],
 obs:[['text','Observación','text'],['who','Responsable de corregir','text'],['photo','Foto','file']],
 ppl:[['name','Nombre','text'],['role','Puesto','text'],['rate','Salario por día (Q)','number'],['days','Días trabajados','number'],['bonus','Bonos (Q)','number'],['adv','Anticipos o descuentos (Q)','number']]};
@@ -127,13 +133,13 @@ const V={
 Resumen:[()=>admin?'<h2>Nombre del proyecto</h2><div class="row"><input id="pn"><button id="rename">Guardar nombre</button></div>':'',()=>{
 const last=[...D.log].sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();
 let r=[['Avance reportado',(+last?.pct||0)+' %'],['Último reporte',esc(last?.date||'Sin reportes')],['Observaciones abiertas',D.obs.filter(x=>!x.done).length]];
-if(admin){const c=D.chg.filter(x=>x.state==='Aprobado'),budget=sum(D.mat,x=>x.qty*x.price)+sum(c,x=>+x.cost),spent=sum(D.mat,x=>+x.spent)+sum(D.ppl,pay);
+if(admin){const c=D.chg.filter(x=>x.state==='Aprobado'),budget=sum(D.mat,bud)+sum(c,x=>+x.cost),spent=sum(D.mat,gas)+sum(D.ppl,pay);
 r.push(['Presupuesto con cambios aprobados',Q(budget)],['Gastado (materiales y planilla)',Q(spent)],['Saldo',Q(budget-spent),budget<spent],['Días extra aprobados',sum(c,x=>+x.days)],['Cambios por aprobar',D.chg.filter(x=>x.state==='Pendiente').length])}
 return r.map(stat).join('')}],
 Bitácora:[()=>write?'<h2>Reporte del día</h2>'+form('log','Guardar reporte'):'',()=>'<h2>Historial</h2>'+list('log',x=>`<b>${esc(x.date)}</b><small>${esc(x.weather)}, ${esc(x.crew||0)} personas, ${esc(x.pct||0)} % de avance</small><div>${esc(x.text)}</div>${img(x)}`,'Aún no hay reportes.')],
 Planos:[()=>admin&&assets?'<label>Subir imagen del plano<input type="file" id="pf" accept="image/*"></label>':'',()=>{const o=D.obs,src=D.info.plan;
 return `<h2>Plano</h2><div id="plan">${src?`<img src="${esc(src)}" alt="Plano">`:''}${o.map((x,i)=>`<span class="pin" style="left:${+x.x}%;top:${+x.y}%;${x.done?'opacity:.4':''}">${i+1}</span>`).join('')}${pin?`<span class="pin" style="left:${pin.x}%;top:${pin.y}%">+</span>`:''}</div>`+(write?'<p>Toca el plano para marcar una observación.</p>':'')+'<h2>Observaciones</h2>'+list('obs',x=>`<b>${o.indexOf(x)+1}. ${esc(x.text)}</b><small>Responsable: ${esc(x.who||'sin asignar')}</small>${img(x)}${write?`<button data-done="${esc(x.id)}">${x.done?'Reabrir':'Marcar corregida'}</button>`:''}`,'No hay observaciones.')}],
-Presupuesto:[()=>'<h2>Agregar material o rubro</h2>'+form('mat','Agregar'),()=>'<h2>Detalle</h2>'+list('mat',x=>`<b>${esc(x.name)}</b><small>${esc(x.qty||0)} ${esc(x.unit)} × ${Q(x.price)} = ${Q(x.qty*x.price)}</small><label>Gastado real (Q)<input type="number" data-set="mat:${esc(x.id)}:spent" value="${esc(x.spent)}"></label>`,'Agrega el primer rubro.')],
+Presupuesto:[()=>'<h2>Agregar renglón</h2>'+form('mat','Agregar renglón'),()=>`<h2>Total: ${Q(sum(D.mat,bud))}</h2><p>Toca un renglón para ver o agregar sus subrenglones.</p>`+list('mat',rubro,'Agrega el primer renglón.')],
 Cambios:[()=>'<h2>Registrar cambio</h2>'+form('chg','Registrar'),()=>'<h2>Cambios del cliente</h2>'+list('chg',x=>`<b>${esc(x.text)}</b><small>${esc(x.date)}, ${Q(x.cost)}, ${esc(x.days||0)} días extra</small><select aria-label="Estado" data-set="chg:${esc(x.id)}:state">${['Pendiente','Aprobado','Rechazado'].map(s=>`<option ${s===x.state?'selected':''}>${s}</option>`).join('')}</select>`,'No hay cambios.')],
 Personal:[()=>'<h2>Nuevo colaborador</h2>'+form('ppl','Agregar'),()=>`<h2>Planilla del proyecto: ${Q(sum(D.ppl,pay))}</h2>`+list('ppl',x=>`<b>${esc(x.name)}</b><small>${esc(x.role)}</small><div class="row">${[['rate','Por día'],['days','Días'],['bonus','Bonos'],['adv','Descuentos']].map(([n,l])=>`<label>${l}<input type="number" min="0" step="any" style="width:90px" data-set="ppl:${esc(x.id)}:${n}" value="${esc(x[n])}"></label>`).join('')}</div><div class="tot">A pagar: ${Q(pay(x))}</div>`,'Aún no hay personal en este proyecto.')]};
 function refresh(){$('#title').textContent=D.info.name||'Control de obra';const a=document.activeElement;if($('#list').contains(a)&&a.matches('input,select'))return;$('#list').innerHTML=V[tab][1]()}
@@ -142,10 +148,16 @@ const run=async f=>{try{say('');await f();return true}catch(e){say('No se pudo g
 const upload=async f=>{if(!assets)throw new Error('Este acceso no puede subir fotos.');return(await assets.upload(f)).id};
 const ref=(k,id)=>db.doc(PATH[k]+'/'+id);
 $('nav').onclick=e=>{if(e.target.tagName==='BUTTON'){tab=e.target.textContent;pin=null;draw()}};
-document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.dataset.k,b=f.querySelector('button'),x={at:Date.now()};b.disabled=true;
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+if(f.dataset.sub){const m=D.mat.find(x=>x.id===f.dataset.sub),y={id:'s'+Date.now()};for(const n of ['type','name','qty','unit','price','spent'])y[n]=f.elements[n].value;document.activeElement.blur();await run(()=>ref('mat',m.id).update({subs:[...subs(m),y]}));return}
+const k=f.dataset.k,b=f.querySelector('button'),x={at:Date.now()};b.disabled=true;
 if(await run(async()=>{for(const [n,,t] of F[k]){const el=f.elements[n];if(t==='file'){if(el.files[0])x[n]=await upload(el.files[0])}else x[n]=el.value}
 if(k==='chg'){x.state='Pendiente';x.date=today()}if(k==='obs')Object.assign(x,pin);await ref(k,x.at+'-'+Math.random().toString(36).slice(2,7)).set(x)})){f.reset();if(k==='obs'){pin=null;f.remove();refresh()}}b.disabled=false});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='pf'&&t.files[0])run(async()=>db.doc('info/plan').set({id:await upload(t.files[0])}));else if(t.dataset.set){const [k,id,n]=t.dataset.set.split(':');run(()=>ref(k,id).update({[n]:t.value}))}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset.ss)return;const [mid,sid]=t.dataset.ss.split(':'),m=D.mat.find(x=>x.id===mid);run(()=>ref('mat',mid).update({subs:subs(m).map(y=>y.id===sid?{...y,spent:t.value}:y)}))});
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]'),d=e.target.closest('[data-ds]');
+if(o){const id=o.dataset.open;open.has(id)?open.delete(id):open.add(id);refresh()}
+else if(d){if(!d.dataset.ok){d.dataset.ok=1;d.textContent='Toca otra vez para eliminar';return}const [mid,sid]=d.dataset.ds.split(':'),m=D.mat.find(x=>x.id===mid);run(()=>ref('mat',mid).update({subs:subs(m).filter(y=>y.id!==sid)}))}});
 document.addEventListener('focusout',()=>setTimeout(()=>db&&refresh(),100));
 document.addEventListener('click',e=>{const t=e.target,p=t.closest('#plan');
 if(t.id==='rename')run(()=>db.doc('info/meta').set({name:$('#pn').value.trim()}));
