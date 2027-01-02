@@ -34,6 +34,25 @@ label{display:grid;font-size:.85rem;color:var(--mute);gap:2px;align-content:end}
 #plan{position:relative;background:var(--card) repeating-linear-gradient(0deg,transparent 0 23px,var(--line) 23px 24px);border:1px solid var(--line);min-height:240px;cursor:crosshair}
 #plan img{width:100%;display:block}
 .pin{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:var(--yel);color:#172333;font-weight:600;display:grid;place-items:center}
+/* teléfono */
+img{max-width:100%}
+input,select,button{min-height:44px}
+input[type=file]{width:100%}
+@media(max-width:600px){
+main{padding:12px}
+h1{font-size:1.6rem}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+nav button{padding:8px 2px;font-size:.9rem}
+form{grid-template-columns:minmax(0,1fr)}
+form input,form select,form button{width:100%}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.row[hidden]{display:none}
+.row>*{width:100%!important}
+.row label{min-width:0}
+.row label input,.row label select{width:100%!important}
+.it>button,.it>select{margin-top:8px;width:100%}
+.tot{font-size:1.4rem}
+}
 </style>
 </head>
 <body>
